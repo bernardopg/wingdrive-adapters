@@ -38,6 +38,7 @@ your computer.
 | `wingdrive_adapter.py` | Nothing. This is the adapter kit; replace it with a newer release when one comes out |
 | `fixtures/<case>/` | One folder per case for `wing adapter test`: `config.json`, `expected.json` and any data files |
 | `tests/` | Unit tests for your own code |
+| `.github/workflows/test.yml` | Nothing; it runs the tests and the harness on every push |
 
 Check the adapter the way the daemon and the registry run it:
 
