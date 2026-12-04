@@ -47,6 +47,21 @@ def comment(cid, body, author="carol", updated="2025-03-02T00:00:00Z"):
     }
 
 
+def review_comment(cid, body, path="src/app.py", line=12, author="dan", created="2025-03-01T11:00:00Z"):
+    data = {
+        "id": cid,
+        "body": body,
+        "path": path,
+        "line": line,
+        "original_line": line or 7,
+        "user": {"login": author},
+        "html_url": f"https://github.com/ana/tool/pull/2#discussion_r{cid}",
+        "created_at": created,
+        "updated_at": created,
+    }
+    return data
+
+
 def issue(iid, title, updated, pull=False, merged=False, comments=0):
     data = {
         "id": iid,
@@ -275,6 +290,80 @@ class GitHubTest(unittest.TestCase):
         last = self.run_adapter(config, again.cursor, data_dir=state)
         self.assertEqual(sorted(last.deletes), ["comment:1", "comment:3"])
 
+    def test_review_comments_of_a_pull_request(self):
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state)
+        config = {"username": "ana", "token": "good-token"}
+        self.token_account(
+            [issue(102, "Add export", "2025-03-03T00:00:00Z", pull=True, comments=1),
+             issue(104, "Quiet pull", "2025-03-04T00:00:00Z", pull=True)],
+            {102: [[comment(1, "Looks good overall")]]},
+        )
+        self.server.routes["/repos/ana/tool/pulls/102/comments"] = [[
+            review_comment(7, "This loop never ends"),
+            review_comment(8, "Outdated nit", path="README.md", line=None),
+        ]]
+        self.server.routes["/repos/ana/tool/pulls/104/comments"] = [[]]
+        run = self.run_adapter(config, data_dir=state)
+        self.assertEqual(run.result.returncode, 0, run.result.stderr)
+        # A pull request without conversation comments only asks for its review comments.
+        self.assertEqual(self.comment_calls(), [
+            "/repos/ana/tool/issues/102/comments",
+            "/repos/ana/tool/pulls/102/comments",
+            "/repos/ana/tool/pulls/104/comments",
+        ])
+        review = run.upserts["review_comment:7"]
+        self.assertEqual((review["item_id"], review["path"], review["line"]), ("issue:102", "src/app.py", 12))
+        self.assertEqual(run.upserts["review_comment:8"]["line"], 7)
+        self.assertNotIn("path", run.upserts["comment:1"])
+        self.assertEqual(
+            run.upserts["issue:102"],
+            {**run.upserts["issue:102"], "comments": "dan on src/app.py:12: This loop never ends\n\n"
+             "dan on README.md:7: Outdated nit\n\ncarol: Looks good overall"},
+        )
+        self.assertEqual(json.loads(run.cursor)["comments_v"], 2)
+
+        # A resolved and deleted review comment disappears with the pull request's next change.
+        self.token_account([issue(102, "Add export", "2025-03-09T00:00:00Z", pull=True, comments=1)],
+                           {102: [[comment(1, "Looks good overall")]]})
+        self.server.routes["/repos/ana/tool/pulls/102/comments"] = [[review_comment(7, "This loop never ends")]]
+        again = self.run_adapter(config, run.cursor, data_dir=state)
+        self.assertEqual(again.deletes, ["review_comment:8"])
+
+    def test_a_cursor_from_an_older_version_lists_every_issue_once(self):
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state)
+        config = {"username": "ana", "token": "good-token"}
+        self.token_account(
+            [issue(101, "Crash on start", "2025-03-02T00:00:00Z", comments=1),
+             issue(102, "Add export", "2025-03-03T00:00:00Z", pull=True)],
+            {101: [[comment(1, "Seen on Linux")]]},
+        )
+        self.server.routes["/repos/ana/tool/pulls/102/comments"] = [[review_comment(7, "Nit")]]
+        # 1.0 and 1.1 left no comments version; nothing changed upstream since that sync.
+        old = json.dumps({"v": 1, "repos": {}, "issues_since": "2025-03-03T00:00:00Z"})
+        run = self.run_adapter(config, old, data_dir=state)
+        self.assertEqual(run.result.returncode, 0, run.result.stderr)
+        since = [query.get("since") for path, query in self.server.calls if path == "/issues"]
+        self.assertEqual(since, [None])
+        self.assertIn("comment:1", run.upserts)
+        self.assertIn("review_comment:7", run.upserts)
+
+        # Once caught up, the next sync is incremental again.
+        self.server.calls.clear()
+        self.run_adapter(config, run.cursor, data_dir=state)
+        since = [query.get("since") for path, query in self.server.calls if path == "/issues"]
+        self.assertEqual(since, ["2025-03-03T00:00:00Z"])
+
+    def test_issues_left_pending_by_an_older_version_still_get_their_comments(self):
+        self.token_account([], {101: [[comment(1, "Seen on Linux")]]})
+        old = json.dumps({"v": 1, "repos": {}, "issues_since": "2025-03-03T00:00:00Z", "comments_v": 2,
+                          "comments_pending": [["issue:101", "ana/tool", 101], "junk", [1, 2]]})
+        run = self.run_adapter({"username": "ana", "token": "good-token"}, old)
+        self.assertEqual(run.result.returncode, 0, run.result.stderr)
+        self.assertIn("comment:1", run.upserts)
+        self.assertNotIn("comments_pending", json.loads(run.cursor))
+
     def test_comments_can_be_left_out(self):
         self.token_account([issue(101, "Crash", "2025-03-02T00:00:00Z", comments=1)], {101: [[comment(1, "x")]]})
         run = self.run_adapter({"username": "ana", "token": "good-token", "include_comments": "false"})
@@ -289,7 +378,7 @@ class GitHubTest(unittest.TestCase):
         self.assertEqual(run.result.returncode, 0, run.result.stderr)
         self.assertIn("issue:101", run.upserts)
         self.assertNotIn("comment:1", run.upserts)
-        self.assertEqual(json.loads(run.cursor)["comments_pending"], [["issue:101", "ana/tool", 101]])
+        self.assertEqual(json.loads(run.cursor)["comments_pending"], [["issue:101", "ana/tool", 101, False, True]])
 
         # Next sync: no issue changed, but the pending one gets its comments.
         self.server.limited_paths = set()
@@ -304,7 +393,7 @@ class GitHubTest(unittest.TestCase):
 
         self.addCleanup(setattr, sync, "COMMENT_SECONDS", sync.COMMENT_SECONDS)
         sync.COMMENT_SECONDS = -1
-        queue = [["issue:1", "ana/tool", 1], ["issue:2", "ana/tool", 2]]
+        queue = [["issue:1", "ana/tool", 1, False, True], ["issue:2", "ana/tool", 2, True, False]]
         client = sync.Client("good-token")
         with contextlib.redirect_stdout(io.StringIO()) as out:
             written, left = sync.sync_comments(client, queue, {})

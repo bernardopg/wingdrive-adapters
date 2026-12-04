@@ -4,11 +4,12 @@ name = "GitHub"
 summary = "Search your GitHub repositories, stars, issues, pull requests and their comments next to your files."
 description = """
 Indexes a GitHub account: the repositories it owns and starred, and with a token the issues and \
-pull requests it opened, was assigned or mentioned in, with their comments, including private \
+pull requests it opened, was assigned or mentioned in, with their comments and the review \
+comments on the lines of each pull request, including private \
 ones the token can see. Each sync asks GitHub only for what changed since the last one, and drops repositories you \
 deleted or unstarred. Read only: it never changes anything on GitHub.\
 """
-version = "1.1.0"
+version = "1.2.0"
 author = "WingDrive"
 license = "Apache-2.0"
 homepage = "https://github.com/bernardopg/wingdrive-adapters/tree/main/adapters/github"
@@ -20,7 +21,7 @@ categories = ["code"]
 [adapter.i18n.pt]
 summary = "Busque seus repositórios, estrelas, issues, pull requests e comentários do GitHub junto com seus arquivos."
 description = """
-Indexa uma conta do GitHub: os repositórios dela e os que ela marcou com estrela e, com um token, as issues e os pull requests de que ela participa, com os comentários, inclusive os privados que o token alcança. Cada sincronização pede ao GitHub só o que mudou desde a anterior e remove repositórios apagados ou sem estrela. Só leitura: nunca altera nada no GitHub.
+Indexa uma conta do GitHub: os repositórios dela e os que ela marcou com estrela e, com um token, as issues e os pull requests de que ela participa, com os comentários e os comentários de revisão nas linhas de cada pull request, inclusive os privados que o token alcança. Cada sincronização pede ao GitHub só o que mudou desde a anterior e remove repositórios apagados ou sem estrela. Só leitura: nunca altera nada no GitHub.
 """
 
 [adapter.i18n.pt.config.username]
@@ -121,6 +122,8 @@ fields.author = "string"
 fields.url = "string"
 fields.created = "datetime"
 fields.updated = "datetime"
+fields.path = "string"
+fields.line = "integer"
 
 [models.comment.relations]
 belongs_to = ["item"]
