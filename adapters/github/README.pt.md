@@ -31,18 +31,26 @@ Cada registro tem `title`, `body`, `repo`, `number`, `state`, `author`, `labels`
 mais novo, para a busca achar uma issue pelo que foi dito nela.
 
 Com um token, cada comentário também vira um registro `comment` que pertence à sua issue ou pull
-request, com `body`, `author`, `url`, `created` e `updated`. Desligue isso em **Comentários** para
-economizar requisições. Comentários de revisão nas linhas do diff de um pull request ficam de fora.
+request, com `body`, `author`, `url`, `created` e `updated`. Os comentários de revisão nas linhas
+do diff de um pull request (1.2.0 em diante) também têm `path` e `line` e aparecem no `comments` do
+pull request como `autor on caminho:linha: texto`. Desligue isso em **Comentários** para economizar
+requisições.
 
 Toda sincronização lista os seus repositórios de novo (uma requisição a cada 100) e remove os que
 você apagou ou tirou a estrela. Issues e pull requests chegam de forma incremental: só os que mudaram
 desde a última sincronização. Uma issue que mudou tem os comentários listados de novo (uma requisição a
-cada 100 comentários), e é assim que comentários editados e apagados são notados. Sem token, o
+cada 100 comentários), e é assim que comentários editados e apagados são notados; um pull request
+que mudou também tem os comentários de revisão listados, mesmo sem outros comentários, porque a
+contagem de comentários do GitHub os deixa de fora. Sem token, o
 GitHub permite 60 requisições por hora, com token 5.000; quando o limite chega, a sincronização para
 e continua na próxima. A primeira sincronização de uma conta com milhares de issues lista
-comentários por no máximo 10 minutos e continua nas seguintes. Uma fonte criada antes da 1.1.0
-guarda os comentários, mas o índice de busca dela só passa a lê-los depois que a fonte é adicionada
-de novo.
+comentários por no máximo 10 minutos e continua nas seguintes.
+
+Depois de uma atualização que busca mais comentários (da 1.0 para a 1.1, ou de qualquer uma para a
+1.2), a primeira sincronização lista todas as issues e pull requests mais uma vez, para que os que não
+mudaram desde então também os recebam; as seguintes voltam a ser incrementais. O WingDrive depois da
+3.13 reconstrói o índice de busca da fonte nessa sincronização, e a busca acha os comentários; na 3.13
+ou anterior, adicione a fonte de novo para a busca lê-los.
 
 ## Privacidade
 

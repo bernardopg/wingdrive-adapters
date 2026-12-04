@@ -31,17 +31,23 @@ and `updated`. Issues and pull requests also have `comments`: the text of their 
 first, so search finds an issue by what was said in it.
 
 With a token, each comment is also a `comment` record that belongs to its issue or pull request,
-with `body`, `author`, `url`, `created` and `updated`. Turn this off with **Comments** to save
-requests. Review comments on lines of a pull request's diff are not included.
+with `body`, `author`, `url`, `created` and `updated`. Review comments on the lines of a pull
+request's diff (1.2.0 and later) also have `path` and `line`, and show in the pull request's
+`comments` as `author on path:line: text`. Turn this off with **Comments** to save requests.
 
 Every sync lists your repositories again (one request per 100) and drops the ones you deleted or
 unstarred. Issues and pull requests come incrementally: only the ones updated since the last sync.
 An issue that changed has its comments listed again (one request per 100 comments), which is how
-edited and deleted comments are noticed. Without a token GitHub allows 60 requests an hour, with
+edited and deleted comments are noticed; a pull request that changed also has its review comments
+listed, even when it has no other comments, because GitHub's comment count leaves them out. Without a token GitHub allows 60 requests an hour, with
 one 5,000; when the limit is reached the sync stops and resumes on the next run. The first sync of
 an account with thousands of issues lists comments for at most 10 minutes and continues on the
-next syncs. A source added before 1.1.0 stores the comments but its search index only reads them
-after the source is added again.
+next syncs.
+
+After an update that fetches more comments (1.0 to 1.1, or either to 1.2), the first sync lists
+every issue and pull request once more, so the ones that did not change since also get them; later
+syncs are incremental again. WingDrive after 3.13 rebuilds the source's search index at that sync,
+so search finds the comments; with 3.13 or older, add the source again for search to read them.
 
 ## Privacy
 

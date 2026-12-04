@@ -18,6 +18,25 @@
         }
       },
       {
+        "body": "Add export body",
+        "comments": 0,
+        "created_at": "2025-03-01T00:00:00Z",
+        "html_url": "https://github.com/ana/tool/pull/4",
+        "id": 5004,
+        "labels": [],
+        "number": 4,
+        "pull_request": {
+          "merged_at": null
+        },
+        "repository_url": "https://api.github.com/repos/ana/tool",
+        "state": "open",
+        "title": "Add export",
+        "updated_at": "2025-03-01T08:00:00Z",
+        "user": {
+          "login": "bob"
+        }
+      },
+      {
         "body": "Crash on start body",
         "comments": 2,
         "created_at": "2025-03-01T00:00:00Z",
@@ -83,6 +102,23 @@
         "updated_at": "2025-03-02T00:00:00Z",
         "user": {
           "login": "ana"
+        }
+      }
+    ]
+  },
+  "/repos/ana/tool/pulls/4/comments?per_page=100": {
+    "body": [
+      {
+        "body": "This loop never ends.",
+        "created_at": "2025-03-01T09:00:00Z",
+        "html_url": "https://github.com/ana/tool/pull/4#discussion_r7001",
+        "id": 7001,
+        "line": 12,
+        "original_line": 12,
+        "path": "src/export.py",
+        "updated_at": "2025-03-01T09:00:00Z",
+        "user": {
+          "login": "carol"
         }
       }
     ]

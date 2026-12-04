@@ -1,7 +1,7 @@
 {
   "counts": {
-    "item": 2,
-    "comment": 2
+    "item": 3,
+    "comment": 3
   },
   "records": [
     {
@@ -22,6 +22,14 @@
       }
     },
     {
+      "model": "item",
+      "external_id": "issue:5004",
+      "fields": {
+        "kind": "pull_request",
+        "comments": "carol on src/export.py:12: This loop never ends."
+      }
+    },
+    {
       "model": "comment",
       "external_id": "comment:9001",
       "fields": {
@@ -36,6 +44,16 @@
       "external_id": "comment:9002",
       "fields": {
         "author": "ana"
+      }
+    },
+    {
+      "model": "comment",
+      "external_id": "review_comment:7001",
+      "fields": {
+        "body": "This loop never ends.",
+        "author": "carol",
+        "path": "src/export.py",
+        "line": 12
       }
     }
   ]

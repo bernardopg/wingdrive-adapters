@@ -2,7 +2,8 @@
 """GitHub adapter for WingDrive (contract 1).
 
 Indexes a GitHub account: the repositories it owns, the ones it starred and,
-with a token, the issues and pull requests it takes part in and their comments.
+with a token, the issues and pull requests it takes part in and their comments,
+including the review comments on the lines of a pull request's diff.
 Every repository, issue and pull request is one record of the `item` model, told
 apart by `kind`; each comment is a `comment` record that belongs to its item, and
 the item's `comments` field holds their text so search finds it.
@@ -14,6 +15,9 @@ pull requests come incrementally through `/issues?since=`. An issue that changed
 has its comments listed again, which is how edited and deleted comments are
 noticed; the ids seen per issue are kept in the source's state folder. Comments
 left over when the rate limit or the time budget runs out wait in the cursor.
+A source whose cursor comes from a version that fetched fewer comments lists
+every issue again once, so comments of issues that have not changed since are
+fetched too.
 
 Only the Python standard library is used.
 """
@@ -31,12 +35,15 @@ import urllib.request
 
 API = "https://api.github.com"
 CURSOR_VERSION = 1
+# The comments this version fetches: 1 = issue comments (1.1), 2 = also review comments (1.2).
+# A cursor from an older version lists every issue again once to fetch what it missed.
+COMMENTS_VERSION = 2
 MAX_BODY = 100_000
 MAX_PAGES = 200
 # Listing comments takes one request per issue; stop after this long and continue next sync, so a
 # first sync of a large account stays inside the runtime timeout.
 COMMENT_SECONDS = 600
-USER_AGENT = "WingDrive-adapter-github/1.1"
+USER_AGENT = "WingDrive-adapter-github/1.2"
 
 
 class InputError(Exception):
@@ -210,7 +217,7 @@ def issue_record(issue):
 
 def comment_record(comment, parent):
     body = comment.get("body") or ""
-    return {
+    record = {
         "item_id": parent,
         "body": body if len(body) <= MAX_BODY else body[:MAX_BODY],
         "author": (comment.get("user") or {}).get("login", ""),
@@ -218,14 +225,29 @@ def comment_record(comment, parent):
         "created": comment.get("created_at"),
         "updated": comment.get("updated_at"),
     }
+    if "path" in comment:
+        # A review comment sits on a line of the diff; an outdated one only has its original line.
+        record["path"] = comment.get("path") or ""
+        record["line"] = comment.get("line") or comment.get("original_line")
+    return record
+
+
+def comment_place(comment):
+    """`path:line` for a review comment, or "" for a comment on the conversation."""
+    if "path" not in comment:
+        return ""
+    line = comment.get("line") or comment.get("original_line")
+    return f"{comment.get('path') or ''}:{line}" if line else comment.get("path") or ""
 
 
 def comments_text(comments):
     """The comments of an issue as one searchable text, oldest first."""
     parts = []
-    for comment in comments:
+    for comment in sorted(comments, key=lambda c: c.get("created_at") or ""):
         author = (comment.get("user") or {}).get("login", "")
-        parts.append(f"{author}: {(comment.get('body') or '').strip()}")
+        place = comment_place(comment)
+        who = f"{author} on {place}" if place else author
+        parts.append(f"{who}: {(comment.get('body') or '').strip()}")
     text = "\n\n".join(parts)
     return text if len(text) <= MAX_BODY else text[:MAX_BODY]
 
@@ -272,18 +294,47 @@ def save_comment_ids(path, known):
     os.replace(partial, path)
 
 
+def queue_entry(entry):
+    """A queued issue as [record id, repo, number, is pull request, has comments], or None.
+
+    1.1 queued [record id, repo, number] for issues with comments; those still work.
+    """
+    if not isinstance(entry, list):
+        return None
+    if len(entry) == 3:
+        return [*entry, False, True]
+    if len(entry) == 5:
+        return entry
+    return None
+
+
+def list_comments(client, repo, number, pull, conversation):
+    """The comments of an issue, plus the review comments if it is a pull request.
+
+    Returns (comments, record id prefix per comment); raises RateLimited and HTTPError.
+    """
+    listed = []
+    if conversation:
+        for page in client.pages(f"/repos/{repo}/issues/{number}/comments", {"per_page": 100}):
+            listed.extend(("comment", comment) for comment in page)
+    if pull:
+        # Comments on the lines of the diff; the issue comments endpoint leaves them out.
+        for page in client.pages(f"/repos/{repo}/pulls/{number}/comments", {"per_page": 100}):
+            listed.extend(("review_comment", comment) for comment in page)
+    return listed
+
+
 def sync_comments(client, queue, known):
     """List the comments of each queued issue; returns (comments written, issues left for later)."""
     deadline = time.monotonic() + COMMENT_SECONDS
     written = 0
-    for index, (parent, repo, number) in enumerate(queue):
+    for index, (parent, repo, number, pull, conversation) in enumerate(queue):
         if time.monotonic() > deadline:
             log("info", f"{len(queue) - index} issues wait for their comments until the next sync")
             return written, queue[index:]
-        comments = []
+        listed = []
         try:
-            for page in client.pages(f"/repos/{repo}/issues/{number}/comments", {"per_page": 100}):
-                comments.extend(page)
+            listed = list_comments(client, repo, number, pull, conversation)
         except RateLimited as limited:
             log("warn", f"{limited}; comments resume on the next sync")
             return written, queue[index:]
@@ -291,16 +342,21 @@ def sync_comments(client, queue, known):
             if error.code not in (404, 410):
                 raise
             # The repository went private, was deleted or the issue moved: its comments go too.
+            listed = []
         ids = []
-        for comment in comments:
-            cid = f"comment:{comment['id']}"
+        comments = []
+        for prefix, comment in listed:
+            cid = f"{prefix}:{comment['id']}"
             emit({"upsert": "comment", "external_id": cid, "fields": comment_record(comment, parent)})
             ids.append(cid)
+            comments.append(comment)
             written += 1
         for cid in known.get(parent, []):
             if cid not in ids:
                 emit({"delete": "comment", "external_id": cid})
-        emit({"upsert": "item", "external_id": parent, "fields": {"comments": comments_text(comments)}})
+        if ids or parent in known:
+            # A pull request with no comments of either kind has nothing to write.
+            emit({"upsert": "item", "external_id": parent, "fields": {"comments": comments_text(comments)}})
         if ids:
             known[parent] = ids
         else:
@@ -381,8 +437,13 @@ def sync(payload):
     since = cursor.get("issues_since")
     issues = 0
     with_comments = token and flag(config, "include_issues", True) and flag(config, "include_comments", True)
+    if with_comments and since and cursor.get("comments_v") != COMMENTS_VERSION:
+        # Issues that have not changed since the last sync would never get the comments this
+        # version adds: list every issue once more.
+        log("info", "listing every issue again to fetch the comments this version adds")
+        since = None
     comment_ids = load_comment_ids(state_file(payload))
-    queue = [entry for entry in cursor.get("comments_pending", []) if isinstance(entry, list) and len(entry) == 3]
+    queue = [entry for entry in map(queue_entry, cursor.get("comments_pending", [])) if entry]
     if token and flag(config, "include_issues", True):
         params = {"filter": "all", "state": "all", "sort": "updated", "direction": "asc", "per_page": 100}
         if since:
@@ -395,8 +456,11 @@ def sync(payload):
                     emit({"upsert": "item", "external_id": rid, "fields": record})
                     issues += 1
                     # An issue whose comment count fell to 0 is listed too, to delete the old ones.
-                    if with_comments and (issue.get("comments") or rid in comment_ids) and record["repo"]:
-                        queue.append([rid, record["repo"], issue.get("number")])
+                    # The count leaves out review comments, so every pull request is listed.
+                    pull = record["kind"] == "pull_request"
+                    conversation = bool(issue.get("comments")) or rid in comment_ids
+                    if with_comments and (conversation or pull) and record["repo"]:
+                        queue.append([rid, record["repo"], issue.get("number"), pull, conversation])
                     since = max(since or "", issue.get("updated_at") or "")
         except RateLimited as limited:
             log("warn", f"{limited}; issues resume on the next sync")
@@ -412,6 +476,8 @@ def sync(payload):
         save_comment_ids(state_file(payload), comment_ids)
 
     state = {"v": CURSOR_VERSION, "repos": seen, "issues_since": since}
+    if with_comments:
+        state["comments_v"] = COMMENTS_VERSION
     if pending:
         state["comments_pending"] = pending
     emit({"cursor": json.dumps(state, separators=(",", ":"))})
