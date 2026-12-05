@@ -8,7 +8,8 @@ show up in search next to your files.
 1. In WingDrive, open **Sources > Add source > Adapters** and install **GitHub**, or run
    `wing adapters install github`.
 2. Add a source. The user name is filled in when the GitHub CLI (`gh`) is signed in on this
-   computer; otherwise type it.
+   computer; otherwise type it. Since 1.2.1, WingDrive versions after 3.13 refuse a value that
+   is not a GitHub user name (a URL, a space) when you add the source, not at the first sync.
 3. Optionally paste an access token to add private repositories, issues and pull requests:
    - a **fine-grained token** (Settings > Developer settings > Fine-grained tokens) with read
      access to *Metadata* and *Issues* (and *Pull requests*) on the repositories you want, or
