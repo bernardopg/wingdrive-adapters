@@ -9,7 +9,7 @@ comments on the lines of each pull request, including private \
 ones the token can see. Each sync asks GitHub only for what changed since the last one, and drops repositories you \
 deleted or unstarred. Read only: it never changes anything on GitHub.\
 """
-version = "1.2.0"
+version = "1.2.1"
 author = "WingDrive"
 license = "Apache-2.0"
 homepage = "https://github.com/bernardopg/wingdrive-adapters/tree/main/adapters/github"
@@ -63,6 +63,7 @@ name = "GitHub user"
 description = "Your GitHub user name. Filled in when the GitHub CLI is signed in on this computer."
 type = "string"
 required = true
+pattern = "[A-Za-z0-9][A-Za-z0-9-]{0,38}"
 
 [[adapter.config]]
 key = "token"

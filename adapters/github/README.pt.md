@@ -8,7 +8,9 @@ requests aparecem na busca junto com os seus arquivos.
 1. No WingDrive, abra **Fontes > Adicionar fonte > Adaptadores** e instale o **GitHub**, ou rode
    `wing adapters install github`.
 2. Adicione uma fonte. O usuário já vem preenchido quando o GitHub CLI (`gh`) está conectado neste
-   computador; senão, digite o seu.
+   computador; senão, digite o seu. Desde a 1.2.1, as versões do WingDrive depois da 3.13 recusam
+   um valor que não é um usuário do GitHub (uma URL, um espaço) ao adicionar a fonte, e não na
+   primeira sync.
 3. Se quiser, cole um token de acesso para incluir repositórios privados, issues e pull requests:
    - um **token fine-grained** (Settings > Developer settings > Fine-grained tokens) com leitura de
      *Metadata* e *Issues* (e *Pull requests*) nos repositórios que você quiser, ou
