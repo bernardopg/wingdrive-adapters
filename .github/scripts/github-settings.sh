@@ -17,9 +17,7 @@ gh api -X PATCH "repos/$repo" --input - > /dev/null <<'JSON'
 	"allow_auto_merge": true, "allow_update_branch": true, "delete_branch_on_merge": true,
 	"security_and_analysis": {
 		"secret_scanning": { "status": "enabled" },
-		"secret_scanning_push_protection": { "status": "enabled" },
-		"secret_scanning_non_provider_patterns": { "status": "enabled" },
-		"secret_scanning_validity_checks": { "status": "enabled" }
+		"secret_scanning_push_protection": { "status": "enabled" }
 	}
 }
 JSON
