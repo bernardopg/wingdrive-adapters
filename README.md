@@ -35,7 +35,7 @@ library, so your notes and issues show up in the same search as your files.
 | <img src="adapters/coding-sessions/icon.svg" alt="" width="40"/> | **[Coding agent sessions](https://wingdrive.org/adapters/coding-sessions/)** | Your Claude Code, Codex and OpenCode sessions: prompts, answers, tools and files | None |
 
 All three run on Linux, macOS and Windows. The [store page](https://wingdrive.org/adapters/)
-follows the published index and is rebuilt every day.
+follows the published index and is rebuilt after each publish.
 
 ## Install
 
@@ -108,7 +108,9 @@ flowchart LR
 4. A maintainer reads the code and merges.
 5. **Publish** builds a reproducible archive for each adapter and signs `index.json` in the
    `registry-publish` environment, which only accepts the `main` branch and waits for a maintainer to
-   approve each run. The release is named `index-<sequence>` and cannot be changed afterwards.
+   approve each run.
+6. **Wingbot** verifies the signature and releases the index as `index-<sequence>`, which cannot be
+   changed afterwards. It holds no signing key, and the signing job cannot write to the repository.
 
 To verify an index yourself, download `index.json` and `index.json.minisig` from the
 [latest release](https://github.com/bernardopg/wingdrive-adapters/releases/latest) and run:
@@ -126,8 +128,10 @@ describes the whole store and its threat model.
 
 Wingbot is the [GitHub App](https://github.com/apps/wingdrive-wingbot) that reviews every push to a
 pull request here, keeps one comment up to date and answers `/wingbot help`. It also labels pull
-requests, greets new contributors and posts new, updated and revoked adapters in `#adapters` on
-[Discord](https://discord.gg/n8uwvrYMCh). It never approves code: a maintainer does.
+requests, reviews code, greets new contributors, releases the signed index and posts new, updated
+and revoked adapters in `#adapters` on [Discord](https://discord.gg/n8uwvrYMCh). It never approves
+code: a maintainer does.
+
 <br clear="left"/>
 
 ## Repository layout

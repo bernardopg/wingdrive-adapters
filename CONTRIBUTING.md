@@ -99,10 +99,19 @@ Wingbot answers commands in a comment. Anyone can ask for help; the others are f
 |---|---|
 | `/wingbot help` | Lists the commands |
 | `/wingbot recheck` | Runs the checks again for the current commit |
-| `/wingbot publish` | Labels the pull request `approved`, merges it and starts the signed publish, which waits for a maintainer to approve it |
+| `/wingbot review` | Reviews the code of the pull request, see below |
+| `/wingbot publish` | Merges the pull request and labels it `approved`; the signed publish starts when the registry changed, and waits for a maintainer to approve it |
 | `/wingbot reject <reason>` | Closes the pull request with the reason |
 
 Commands from anyone else get a short explanation and change nothing.
+
+### Code review
+
+Wingbot also reads the code with a language model. It does so on every push to a branch of this
+repository; on a pull request from a fork, a maintainer starts it with `/wingbot review`. It keeps one
+summary comment and opens a thread on the line of each serious problem. A later push that fixes the
+problem resolves its thread. The review can be wrong: answer in the thread, and a maintainer resolves
+it. It never replaces the maintainer's own review.
 
 ## Trust levels
 

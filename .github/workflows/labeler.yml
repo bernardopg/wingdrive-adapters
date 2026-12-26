@@ -33,6 +33,9 @@ jobs:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment:
+      name: wingbot
+      deployment: false # a label is not a deployment
     permissions:
       contents: read
       issues: write
@@ -111,6 +114,9 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'issues' || needs.pull-request.outputs.number != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment:
+      name: wingbot
+      deployment: false # a comment is not a deployment
     permissions:
       issues: write
       pull-requests: write
