@@ -1,0 +1,26 @@
+name: 🛠️ Problem with the registry, the templates or Wingbot
+description: A wrong check, a broken template, an error in the docs or in the published index.
+labels: [bug, "area: registry"]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [Wingbot's review, wing adapter validate or test, Python template or kit, Rust template, Published index or archives, Documentation]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the pull request, run or page
+  - type: textarea
+    id: log
+    attributes:
+      label: Output
+      render: text

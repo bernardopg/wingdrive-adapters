@@ -26,6 +26,7 @@ from . import checks
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_URL = "https://github.com/bernardopg/wingdrive-adapters"
+STORE_URL = "https://wingdrive.org/adapters/"
 ICON_MAX_BYTES = 64 * 1024
 EXCLUDED = {"__pycache__", ".git", ".github", ".pytest_cache", "target", "node_modules"}
 REQUIRED_README_SECTIONS = ("## Setup", "## Data", "## Privacy")
@@ -584,6 +585,8 @@ def render_report(
         files = sorted(str(p.relative_to(adapter.directory)) for p in adapter.directory.rglob("*")
                        if p.is_file() and "__pycache__" not in p.parts)
         out += ["", f"<details><summary>{len(files)} files</summary>", "", *[f"- `{f}`" for f in files], "", "</details>", ""]
+    out += ["---", "<sub>Wingbot updates this comment on every push. "
+            f"[What the checks mean]({REGISTRY_URL}/blob/main/CONTRIBUTING.md) · `/wingbot help`</sub>"]
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -593,30 +596,87 @@ WINGBOT_AVATAR = "https://raw.githubusercontent.com/bernardopg/wingdrive-adapter
 TRUST_LABELS = {"official": "Official", "verified": "Verified", "community": "Community"}
 
 
-def announcement(previous: dict | None, current: dict) -> dict | None:
+def _access(permissions: dict) -> str:
+    """What an adapter may reach, as sentences: `{config.vault_path}` says nothing to a reader."""
+    lines = []
+    paths = [p for p in permissions.get("read", []) if not p.endswith(("-wal", "-shm"))]
+    known = [p for p in paths if "{config." not in p]
+    if paths:
+        parts = ["what you choose in its settings"] if len(known) < len(paths) else []
+        parts += [f"`{p}`" for p in known[:2]]
+        if len(known) > 2:
+            parts.append(f"{len(known) - 2} more")
+        lines.append("Reads " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]))
+    hosts = permissions.get("network", [])
+    lines.append("Connects to " + ", ".join(f"`{h}`" for h in hosts) if hosts else "Connects to nothing: works offline")
+    if permissions.get("secrets"):
+        lines.append("Asks for " + ", ".join(f"`{name}`" for name in permissions["secrets"]))
+    if permissions.get("tools"):
+        lines.append("Runs " + ", ".join(f"`{tool}`" for tool in permissions["tools"]))
+    return "\n".join(lines)
+
+
+def changes(old: dict, new: dict, root: Path = ROOT) -> str:
+    """What changed between two published versions: commit subjects, or a compare link for a git source."""
+    before, after = old.get("source") or {}, new.get("source") or {}
+    if not before.get("commit") or not after.get("commit") or before["commit"] == after["commit"]:
+        return ""
+    repository = str((new.get("source_entry") or {}).get("repository", "")).removesuffix(".git")
+    if repository:
+        if not repository.startswith("https://github.com/"):
+            return ""
+        return f"[Compare with {old['version']}]({repository}/compare/{before['commit']}...{after['commit']})"
+    try:
+        log = _run("git", "log", "--format=%s", f"{before['commit']}..{after['commit']}", "--", after["path"], cwd=root)
+    except (RegistryError, KeyError):
+        return ""  # a shallow clone: the message still says which version is new
+    lines = []
+    for subject in log.splitlines():
+        text = re.sub(r"\s*\(#\d+\)$", "", re.sub(r"^\w+(\([^)]*\))?!?:\s*", "", subject)).strip()
+        text = text.replace(f" ({new['version']})", "")
+        if text:
+            lines.append(f"- {text[0].upper()}{text[1:]}")
+    return "\n".join(lines[:6] + ([f"- and {len(lines) - 6} more"] if len(lines) > 6 else []))
+
+
+def _headline(added: list[str], updated: list[str], revoked: list[str]) -> str:
+    parts = []
+    if added:
+        parts.append(f"New in the adapter store: **{', '.join(added)}**.")
+    if updated:
+        parts.append(f"Updated: **{', '.join(updated)}**. WingDrive offers the update under Sources.")
+    if revoked:
+        parts.append(f"Revoked: **{', '.join(revoked)}**. WingDrive turns it off on its own.")
+    return " ".join(parts)[:2000]
+
+
+def announcement(previous: dict | None, current: dict, root: Path = ROOT) -> dict | None:
     """A Discord webhook message for adapters added, updated or revoked since `previous`, or None."""
     before = {item["id"]: item for item in (previous or {}).get("adapters", [])}
-    embeds = []
+    embeds, added, updated, revoked = [], [], [], []
     for item in current.get("adapters", []):
         old = before.get(item["id"])
         if old and old.get("version") == item["version"]:
             continue
+        (updated if old else added).append(item["name"])
         title = f"{item['name']} {item['version']}" + (" is new in the store" if not old else f" (was {old['version']})")
-        permissions = item.get("permissions", {})
-        access = "; ".join(f"{kind}: {', '.join(permissions[kind])}" for kind in PERMISSION_KINDS if permissions.get(kind))
         png = (item.get("icon") or {}).get("png")
+        changed = changes(old, item, root) if old else ""
         embed = {
             **({"thumbnail": {"url": png["url"]}} if png else {}),
             "title": title[:256],
-            "url": item.get("homepage") or REGISTRY_URL,
+            # wingdrive.org builds the page of a new adapter once a day, so its own page can be missing now.
+            "url": f"{STORE_URL}{item['id']}/" if old else item.get("homepage") or STORE_URL,
             "description": item.get("summary", "")[:400],
-            "color": 0x7C5CFF if not old else 0x3B82F6,
+            "color": 0x8B5CF6 if not old else 0x4338CA,
             "author": {"name": item.get("author", "")} if item.get("author") else None,
-            "footer": {"text": f"Signed index {current.get('sequence')} · wingdrive.org/adapters"},
+            "footer": {"text": f"Signed index {current.get('sequence')}"},
             "fields": [
+                *([{"name": "What changed", "value": changed[:1024], "inline": False}] if changed else []),
+                {"name": "What it can reach", "value": _access(item.get("permissions", {}))[:1024], "inline": False},
                 {"name": "Trust", "value": TRUST_LABELS.get(item.get("trust"), item.get("trust", "")), "inline": True},
-                {"name": "Install", "value": f"`wing adapters install {item['id']}`", "inline": True},
-                {"name": "Access", "value": (access or "none: works offline")[:1024], "inline": False},
+                {"name": "Install" if not old else "Update", "inline": True,
+                 "value": f"`wing adapters {'update' if old else 'install'} {item['id']}`"},
             ],
         }
         embeds.append({key: value for key, value in embed.items() if value is not None})
@@ -624,6 +684,7 @@ def announcement(previous: dict | None, current: dict) -> dict | None:
     for revocation in current.get("revoked", []):
         versions = [v for v in revocation.get("versions", []) if (revocation["id"], v) not in old_revoked]
         if versions:
+            revoked.append(f"{revocation['id']} {', '.join(versions)}")
             embeds.append({
                 "title": f"{revocation['id']} {', '.join(versions)} revoked"[:256],
                 "description": (
@@ -637,7 +698,7 @@ def announcement(previous: dict | None, current: dict) -> dict | None:
     return {
         "username": "Wingbot",
         "avatar_url": WINGBOT_AVATAR,
-        "content": f"Adapter store index {current.get('sequence')}",
+        "content": _headline(added, updated, revoked),
         "embeds": embeds[:10],
         "allowed_mentions": {"parse": []},
     }

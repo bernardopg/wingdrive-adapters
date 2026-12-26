@@ -6,8 +6,11 @@
   <a href="https://github.com/bernardopg/wingdrive-adapters/releases/latest"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fbernardopg%2Fwingdrive-adapters%2Freleases%2Flatest%2Fdownload%2Findex.json&query=%24.sequence&label=signed%20index&prefix=%23&color=7c3aed" alt="Signed index"/></a>
   <a href="https://wingdrive.org/adapters/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fbernardopg%2Fwingdrive-adapters%2Freleases%2Flatest%2Fdownload%2Findex.json&query=%24.adapters.length&label=adapters&color=7c3aed" alt="Published adapters"/></a>
   <a href="https://github.com/bernardopg/wingdrive-adapters/actions/workflows/validate.yml"><img src="https://github.com/bernardopg/wingdrive-adapters/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate"/></a>
+  <a href="https://github.com/bernardopg/wingdrive-adapters/actions/workflows/security.yml"><img src="https://github.com/bernardopg/wingdrive-adapters/actions/workflows/security.yml/badge.svg?branch=main" alt="Security"/></a>
+  <a href="https://github.com/bernardopg/wingdrive-adapters/security/code-scanning"><img src="https://github.com/bernardopg/wingdrive-adapters/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main" alt="CodeQL"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0f172a" alt="Apache-2.0"/></a>
   <a href="https://discord.gg/n8uwvrYMCh"><img src="https://img.shields.io/badge/Discord-%23adapters-5865f2?logo=discord&logoColor=white" alt="Discord"/></a>
+  <a href="https://github.com/sponsors/bernardopg"><img src="https://img.shields.io/badge/sponsor-%E2%99%A5-db61a2?logo=githubsponsors&logoColor=white" alt="Sponsor"/></a>
 </p>
 
 <p align="center">
@@ -31,8 +34,8 @@ library, so your notes and issues show up in the same search as your files.
 | <img src="adapters/github/icon.svg" alt="" width="40"/> | **[GitHub](https://wingdrive.org/adapters/github/)** | Repositories and stars; with a token, also issues, pull requests and their comments | `api.github.com` |
 | <img src="adapters/coding-sessions/icon.svg" alt="" width="40"/> | **[Coding agent sessions](https://wingdrive.org/adapters/coding-sessions/)** | Your Claude Code, Codex and OpenCode sessions: prompts, answers, tools and files | None |
 
-All three run on Linux, macOS and Windows. The [store page](https://wingdrive.org/adapters/) always
-shows the published versions.
+All three run on Linux, macOS and Windows. The [store page](https://wingdrive.org/adapters/)
+follows the published index and is rebuilt every day.
 
 ## Install
 
@@ -104,8 +107,8 @@ flowchart LR
    `needs-changes`.
 4. A maintainer reads the code and merges.
 5. **Publish** builds a reproducible archive for each adapter and signs `index.json` in the
-   `registry-publish` environment, which only accepts the `main` branch. The release is named
-   `index-<sequence>`.
+   `registry-publish` environment, which only accepts the `main` branch and waits for a maintainer to
+   approve each run. The release is named `index-<sequence>` and cannot be changed afterwards.
 
 To verify an index yourself, download `index.json` and `index.json.minisig` from the
 [latest release](https://github.com/bernardopg/wingdrive-adapters/releases/latest) and run:
@@ -122,8 +125,9 @@ describes the whole store and its threat model.
 <img src="assets/wingbot.svg" alt="Wingbot" width="72" align="left"/>
 
 Wingbot is the [GitHub App](https://github.com/apps/wingdrive-wingbot) that reviews every push to a
-pull request here and keeps one comment up to date. It also posts new and updated adapters in
-`#adapters` on [Discord](https://discord.gg/n8uwvrYMCh). It never approves code: a maintainer does.
+pull request here, keeps one comment up to date and answers `/wingbot help`. It also labels pull
+requests, greets new contributors and posts new, updated and revoked adapters in `#adapters` on
+[Discord](https://discord.gg/n8uwvrYMCh). It never approves code: a maintainer does.
 <br clear="left"/>
 
 ## Repository layout
@@ -139,7 +143,17 @@ pull request here and keeps one comment up to date. It also posts new and update
 | [`keys/`](keys/) | Public signing keys and the rotation log |
 | [`revoked.json`](revoked.json) | Versions that the app must disable |
 | `tools/wingreg/` | The validator and index builder that the workflows run |
+| [`.github/`](.github/) | Workflows, issue forms, labels and the repository rules. `scripts/github-settings.sh` applies the settings that live outside git |
 | [`assets/`](assets/) | Banner, social preview and Wingbot's avatar. `assets/src/render.sh` rebuilds the first two |
+
+## Get help and take part
+
+| You want to | Go to |
+|---|---|
+| Report a broken adapter or ask for a new one | [Open an issue](https://github.com/bernardopg/wingdrive-adapters/issues/new/choose) |
+| Ask a question or show what you built | [Discussions](https://github.com/bernardopg/wingdrive-adapters/discussions) or `#adapters` on [Discord](https://discord.gg/n8uwvrYMCh) |
+| Report a vulnerability in private | [Security policy](SECURITY.md) |
+| Send an adapter or a fix | [CONTRIBUTING.md](CONTRIBUTING.md), under the [Code of Conduct](CODE_OF_CONDUCT.md) |
 
 ## Work on the registry
 

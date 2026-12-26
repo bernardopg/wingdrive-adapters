@@ -1,0 +1,149 @@
+# Labels pull requests by path, size and conventional commit type, greets people on their first issue
+# or pull request, and keeps the label definitions in step with .github/labels.yml.
+#
+# Pull request jobs run on pull_request_target from the base branch, so forks get labels too. That is
+# safe because no job checks out or runs the pull request's code: they read its paths, title and line
+# counts through the API, and text from people only reaches a script as an environment variable.
+name: Labeler
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, metadata only
+    types: [opened, synchronize, reopened, edited]
+  issues:
+    types: [opened]
+  push:
+    branches: [main]
+    paths: [.github/labels.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labeler-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}-${{ github.event.action }}
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    name: Label the pull request
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Wingbot token
+        id: app
+        if: vars.WINGBOT_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.WINGBOT_APP_ID }}
+          private-key: ${{ secrets.WINGBOT_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        if: github.event.action != 'edited'
+        with:
+          repo-token: ${{ steps.app.outputs.token || github.token }}
+          configuration-path: .github/labeler.yml
+          sync-labels: false # keep labels added by hand
+      - name: Size and type
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          # Lockfiles and fixtures would make a small change look large.
+          lines=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | select(.filename | test("(^|/)Cargo\\.lock$|(^|/)fixtures/") | not) | .additions + .deletions' \
+            | awk '{ total += $1 } END { print total + 0 }')
+          if   [ "$lines" -lt 10 ];   then size=XS
+          elif [ "$lines" -lt 100 ];  then size=S
+          elif [ "$lines" -lt 500 ];  then size=M
+          elif [ "$lines" -lt 1000 ]; then size=L
+          else size=XL
+          fi
+          add=("size/$size")
+          case "$(sed -nE 's/^([a-z]+)(\([^)]*\))?!?: .*/\1/p' <<< "$TITLE")" in
+            feat) add+=(enhancement) ;;
+            fix) add+=(bug) ;;
+            perf) add+=(performance) ;;
+            refactor) add+=(refactor) ;;
+            test) add+=(tests) ;;
+            docs) add+=(documentation) ;;
+          esac
+          if grep -qE '^[a-z]+(\([^)]*\))?!: ' <<< "$TITLE"; then add+=("breaking change"); fi
+          gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name' | while read -r label; do
+            if [[ "$label" == size/* && "$label" != "size/$size" ]]; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/${label/\//%2F}" > /dev/null
+            fi
+          done
+          jq -n '{labels: $ARGS.positional}' --args "${add[@]}" \
+            | gh api -X POST "repos/$REPO/issues/$PR/labels" --input - > /dev/null
+          printf '%s\n' "${add[@]}"
+
+  welcome:
+    name: Greet a first contribution
+    if: github.event.action == 'opened' && github.event.sender.type != 'Bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Wingbot token
+        id: app
+        if: vars.WINGBOT_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.WINGBOT_APP_ID }}
+          private-key: ${{ secrets.WINGBOT_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Greet
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login || github.event.issue.user.login }}
+          ASSOCIATION: ${{ github.event.pull_request.author_association || github.event.issue.author_association }}
+          KIND: ${{ github.event_name == 'issues' && 'issue' || 'pull request' }}
+        run: |
+          set -euo pipefail
+          case "$ASSOCIATION" in OWNER|MEMBER|COLLABORATOR|CONTRIBUTOR) echo "Not a first contribution"; exit 0 ;; esac
+          earlier=$(gh api "repos/$REPO/issues?state=all&creator=$AUTHOR&per_page=5" \
+            --jq "[.[] | select(.number != $NUMBER)] | length")
+          if [ "$earlier" -gt 0 ]; then echo "Greeted before"; exit 0; fi
+          if [ "$KIND" = issue ]; then
+            body="Hi @$AUTHOR, I am Wingbot. Thank you for your first issue here. A maintainer reads every one and answers on this page. Questions and ideas are also welcome in [Discussions](https://github.com/$REPO/discussions) and on [Discord](https://discord.gg/n8uwvrYMCh)."
+          else
+            body="Hi @$AUTHOR, I am Wingbot. Thank you for your first pull request here. I check each push and keep one comment up to date with the result. When my checks pass, a maintainer reads the code. To get the same result on your computer, run \`wing adapter validate\`. [CONTRIBUTING.md](https://github.com/$REPO/blob/main/CONTRIBUTING.md) explains each check."
+          fi
+          gh api -X POST "repos/$REPO/issues/$NUMBER/comments" -f body="$body" > /dev/null
+
+  sync:
+    name: Sync label definitions
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create or update every label in .github/labels.yml
+        run: |
+          set -euo pipefail
+          yq -o=json '.labels' .github/labels.yml | jq -c '.[]' | while read -r label; do
+            gh label create "$(jq -r .name <<< "$label")" --repo "$GITHUB_REPOSITORY" --force \
+              --color "$(jq -r .color <<< "$label")" --description "$(jq -r .description <<< "$label")"
+          done

@@ -1,0 +1,11 @@
+# Keep LF on every platform: the Windows runners check out with core.autocrlf=true, and archives and
+# fixtures must have the same bytes everywhere.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.db binary
+
+**/Cargo.lock linguist-generated
+# Copies of kit/python/wingdrive_adapter.py that adapters ship.
+adapters/*/wingdrive_adapter.py linguist-vendored
+templates/python/wingdrive_adapter.py linguist-vendored

@@ -1,0 +1,48 @@
+name: 🐞 Problem with an adapter
+description: An adapter fails, misses records or shows wrong data.
+labels: [bug, "area: adapters"]
+body:
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter
+      options: [Obsidian, GitHub, Coding agent sessions, Another one (name it below)]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The adapter's version is in Sources > Adapters > Installed. `wing --version` prints WingDrive's.
+      placeholder: Obsidian 1.1.4, WingDrive 3.18.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Linux, Windows, macOS]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a source with ...
+        2. Sync it
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error message or log
+      description: Remove tokens, private paths and the content of your notes first.
+      render: text
