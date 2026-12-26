@@ -47,7 +47,10 @@ jobs:
           test -n "$pr"
           # The number comes from the pull request's own run: accept it only if that pull request
           # really is at the commit Validate checked.
-          test "$(gh api "repos/$REPO/pulls/$pr" -q .head.sha)" = "$HEAD_SHA"
+          if [ "$(gh api "repos/$REPO/pulls/$pr" -q .head.sha)" != "$HEAD_SHA" ]; then
+            echo "::notice::Pull request $pr is no longer at $HEAD_SHA; its newer run reports instead."
+            exit 0
+          fi
           head -c 60000 review/report.md > body.md
           id=$(gh api "repos/$REPO/issues/$pr/comments" --paginate \
             -q '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- wingbot-review -->"))) | .id' | head -n 1)
