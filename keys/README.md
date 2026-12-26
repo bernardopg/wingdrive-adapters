@@ -34,16 +34,17 @@ comment, label, merge and create releases. Two repositories hold it as `WINGBOT_
 [bernardopg/wingdrive](https://github.com/bernardopg/wingdrive). The maintainer keeps a backup in their
 password manager.
 
-To rotate it:
+To rotate it, also after a leak:
 
-1. In the [App's settings](https://github.com/settings/apps/wingdrive-wingbot), generate a new private key.
+1. In the [App's settings](https://github.com/settings/apps/wingdrive-wingbot), generate a new private
+   key. GitHub never lets an App delete its only key, so this comes first.
 2. Store it in both repositories:
    `gh secret set WINGBOT_PRIVATE_KEY --env wingbot --repo <repo> < new-key.pem`.
-3. Comment `/wingbot review` on an open pull request in each repository. An answer from Wingbot proves
-   that this repository has the new key.
-4. Delete the old key in the App's settings, which stops it at once, and replace the backup.
-
-If the old key leaked, delete it first and rotate afterwards: Wingbot stays silent until step 2 is done.
+3. Delete the old key in the App's settings, which stops it at once. After a leak, do this before step 2:
+   Wingbot stays silent until both repositories have the new key.
+4. Comment `/wingbot review` on an open pull request in each repository. Only the new key can answer now;
+   if Wingbot stays silent, repeat step 2 for that repository.
+5. Replace the backup.
 
 ## Log
 
