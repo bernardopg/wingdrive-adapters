@@ -26,6 +26,24 @@ minisign -V -p keys/active.pub -m index.json
    they already trust the key that is now active.
 4. If the old key leaked, add every version it signed after the leak to `revoked.json`.
 
+## Wingbot's key
+
+Wingbot's GitHub App has its own private key, which signs nothing in the index. It lets the workflows
+comment, label, merge and create releases. Two repositories hold it as `WINGBOT_PRIVATE_KEY` in their
+`wingbot` environment, which only accepts `main` (and `v*` tags in WingDrive): this one and
+[bernardopg/wingdrive](https://github.com/bernardopg/wingdrive). The maintainer keeps a backup in their
+password manager.
+
+To rotate it:
+
+1. In the [App's settings](https://github.com/settings/apps/wingdrive-wingbot), generate a new private key.
+2. Store it in both repositories:
+   `gh secret set WINGBOT_PRIVATE_KEY --env wingbot --repo <repo> < new-key.pem`.
+3. Comment `/wingbot help` on a pull request here. An answer from Wingbot proves that the new key works.
+4. Delete the old key in the App's settings, which stops it at once, and replace the backup.
+
+If the old key leaked, delete it first and rotate afterwards: Wingbot stays silent until step 2 is done.
+
 ## Log
 
 | Date | Event | Active key id | Standby key id |
