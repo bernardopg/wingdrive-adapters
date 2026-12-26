@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🙏 Get help
+    url: https://github.com/bernardopg/wingdrive-adapters/discussions/new?category=q-a
+    about: Ask how to set up an adapter, or how to write one.
+  - name: 🖥️ Problem with the WingDrive app
+    url: https://github.com/bernardopg/wingdrive/issues/new/choose
+    about: Anything outside an adapter belongs in the app's repository.
+  - name: 💬 Chat on Discord
+    url: https://discord.gg/n8uwvrYMCh
+    about: Talk with the community and the maintainer.
+  - name: 🔒 Report a vulnerability or a harmful adapter
+    url: https://github.com/bernardopg/wingdrive-adapters/security/advisories/new
+    about: Report it privately, never in a public issue.

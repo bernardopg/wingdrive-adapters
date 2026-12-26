@@ -3,7 +3,7 @@
 # but never checks out or runs anything from the pull request. The report is treated as text only.
 name: Review comment
 
-on:
+on: # zizmor: ignore[dangerous-triggers] runs nothing from the pull request; the report is only text
   workflow_run:
     workflows: [Validate]
     types: [completed]

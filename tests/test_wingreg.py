@@ -129,7 +129,26 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(message["allowed_mentions"], {"parse": []})
         self.assertTrue(message["avatar_url"].endswith("/assets/wingbot.png"))
         self.assertIn("leaks data", message["embeds"][2]["description"])
-        self.assertIn("none", message["embeds"][1]["fields"][2]["value"])
+        self.assertIn("works offline", message["embeds"][1]["fields"][0]["value"])
+        self.assertIn("New in the adapter store: **Other**", message["content"])
+        self.assertIn("Updated: **Sample**", message["content"])
+        self.assertEqual(message["embeds"][0]["url"], "https://wingdrive.org/adapters/sample/")
+
+    def test_announcement_says_what_changed_and_what_it_reads(self) -> None:
+        root = make_registry(self.tmp / "reg")
+        git = lambda *args: subprocess.check_output(["git", *args], cwd=root, text=True).strip()  # noqa: E731
+        def item(version):
+            return {"id": "sample", "name": "Sample", "version": version, "summary": "S", "trust": "official",
+                    "permissions": {"read": ["{config.vault_path}", "~/a", "~/b", "~/c", "~/c-wal"], "network": ["api.x.test"]},
+                    "source": {"type": "local", "path": "adapters/sample", "commit": git("rev-parse", "HEAD")},
+                    "source_entry": {"type": "local", "path": "adapters/sample"}}
+        old = item("1.0.0")
+        (root / "adapters/sample/sync.py").write_text("print('changed')\n")
+        git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qam", "fix(sample): keep empty notes (1.1.0) (#7)")
+        [embed] = wingreg.announcement({"adapters": [old]}, {"sequence": 2, "adapters": [item("1.1.0")]}, root)["embeds"]
+        self.assertEqual(embed["fields"][0], {"name": "What changed", "value": "- Keep empty notes", "inline": False})
+        self.assertEqual(embed["fields"][1]["value"],
+                         "Reads what you choose in its settings, `~/a`, `~/b` and 1 more\nConnects to `api.x.test`")
 
     def test_report_lists_problems(self) -> None:
         root = make_registry(self.tmp / "reg", MANIFEST.replace('version = "1.0.0"', 'version = "one"'))

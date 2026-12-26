@@ -1,0 +1,38 @@
+name: 🧩 Ask for an adapter
+description: Suggest an app or service that WingDrive should search.
+title: "Adapter: "
+labels: [adapter request]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App or service
+      placeholder: Thunderbird, https://www.thunderbird.net
+    validations:
+      required: true
+  - type: textarea
+    id: search
+    attributes:
+      label: What do you want to find?
+      description: Name the records (messages, notes, tasks) and how you would search for them.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the data?
+      options: [Files on this computer, A web API, An export file, I do not know]
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Formats, paths or API documentation
+      description: Links help whoever writes it.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I want to write this adapter
+        - label: I can test it

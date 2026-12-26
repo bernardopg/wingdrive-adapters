@@ -1,0 +1,43 @@
+# Labels by changed path and branch, applied by .github/workflows/labeler.yml. Names, colors and
+# descriptions live in labels.yml.
+"area: adapters":
+  - changed-files:
+      - any-glob-to-any-file: [adapters/**, drafts/**]
+"area: registry":
+  - changed-files:
+      - any-glob-to-any-file: [registry/**, schema/**, keys/**, revoked.json]
+"area: tooling":
+  - changed-files:
+      - any-glob-to-any-file: [tools/**, tests/**]
+"area: templates":
+  - changed-files:
+      - any-glob-to-any-file: [templates/**, kit/**]
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: [.github/**]
+
+"adapter: obsidian":
+  - changed-files:
+      - any-glob-to-any-file: [adapters/obsidian/**, registry/obsidian.json]
+"adapter: github":
+  - changed-files:
+      - any-glob-to-any-file: [adapters/github/**, registry/github.json]
+"adapter: coding-sessions":
+  - changed-files:
+      - any-glob-to-any-file: [adapters/coding-sessions/**, registry/coding-sessions.json]
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.md", assets/**]
+security:
+  - changed-files:
+      - any-glob-to-any-file: [keys/**, revoked.json, SECURITY.md, .github/rulesets/**, .github/workflows/publish.yml, .github/workflows/security.yml]
+tests:
+  - changed-files:
+      - any-glob-to-any-file: [tests/**, "**/tests/**", "**/fixtures/**"]
+rust:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.rs", "**/Cargo.toml", "**/Cargo.lock"]
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file: [.github/workflows/**]

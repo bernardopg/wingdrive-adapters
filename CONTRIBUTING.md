@@ -93,12 +93,13 @@ The tests and the harness run inside bubblewrap without network. The code scan i
 maintainer still reads the code. For an update, the report links the diff since the last pinned
 commit.
 
-Maintainers answer with commands in a comment:
+Wingbot answers commands in a comment. Anyone can ask for help; the others are for maintainers:
 
 | Command | Effect |
 |---|---|
+| `/wingbot help` | Lists the commands |
 | `/wingbot recheck` | Runs the checks again for the current commit |
-| `/wingbot publish` | Labels the pull request `approved`, merges it and starts the signed publish |
+| `/wingbot publish` | Labels the pull request `approved`, merges it and starts the signed publish, which waits for a maintainer to approve it |
 | `/wingbot reject <reason>` | Closes the pull request with the reason |
 
 Commands from anyone else get a short explanation and change nothing.
