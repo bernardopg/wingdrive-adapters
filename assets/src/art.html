@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- Source of assets/banner.webp and assets/social-preview.png. Rebuild both with assets/src/render.sh. -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>WingDrive Adapters art</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=block" />
+<style>
+	/* Colors and type from the WingDrive media kit. */
+	:root { --violet: #8b5cf6; --indigo: #4338ca; --lilac: #c4b5fd; --lavender: #ede9fe; --night: #0f0a1f; --mist: #a19fb8; }
+	* { box-sizing: border-box; margin: 0; }
+	body {
+		position: relative; width: 1280px; height: 440px; overflow: hidden; color: #fff; font-family: Inter, sans-serif;
+		background:
+			radial-gradient(520px 420px at 91% 50%, rgb(139 92 246 / 0.42), transparent 72%),
+			radial-gradient(620px 420px at 0% 100%, rgb(67 56 202 / 0.45), transparent 72%), var(--night);
+	}
+	.text { position: absolute; left: 64px; top: 50%; width: 470px; transform: translateY(-50%); }
+	.name { display: flex; align-items: center; gap: 12px; font: 600 27px "Space Grotesk"; letter-spacing: -0.03em; }
+	.name svg { width: 44px; height: 44px; }
+	.name b { font-weight: 600; color: #a78bfa; }
+	h1 { margin: 26px 0 18px; font: 600 58px/1.04 "Space Grotesk"; letter-spacing: -0.035em; }
+	p { color: #bdbad2; font-size: 20px; line-height: 1.5; }
+	.flow { position: absolute; left: 590px; top: 0; width: 690px; height: 440px; }
+	.flow > svg:first-child { position: absolute; inset: 0; }
+	.app { position: absolute; left: 0; width: 76px; height: 76px; }
+	.line {
+		position: absolute; left: 104px; padding: 8px 13px; border: 1px solid rgb(167 139 250 / 0.38); border-radius: 10px;
+		background: #171029; color: var(--lavender); font: 500 14.5px/1.3 "JetBrains Mono"; white-space: pre; font-feature-settings: "liga" 0;
+	}
+	.line i { color: #a78bfa; font-style: normal; }
+	.wing { position: absolute; left: 512px; top: 160px; width: 120px; height: 120px; filter: drop-shadow(0 14px 44px rgb(139 92 246 / 0.6)); }
+	body.social { height: 640px; }
+	.social .text { width: 520px; }
+	.social .name { font-size: 32px; }
+	.social .name svg { width: 54px; height: 54px; }
+	.social h1 { font-size: 66px; }
+	.social p { font-size: 23px; }
+	.social .flow { left: 612px; top: 100px; }
+</style>
+<body>
+	<div class="text">
+		<div class="name"><svg viewBox="16 18 94 92"><use href="#wing" /></svg><span>Wing<b>Drive</b> Adapters</span></div>
+		<h1>Your apps, next to your files.</h1>
+		<p>Notes, code and conversations, in the same search as every drive you own.</p>
+	</div>
+	<div class="flow">
+		<svg viewBox="0 0 690 440" fill="none" stroke="url(#wire)" stroke-width="2.5">
+			<defs>
+				<linearGradient id="wire" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="540" y2="0"><stop stop-color="#8b5cf6" stop-opacity=".25" /><stop offset="1" stop-color="#c4b5fd" /></linearGradient>
+				<linearGradient id="f1" x1="22" y1="24" x2="71.6" y2="99.3" gradientUnits="userSpaceOnUse"><stop stop-color="#8b5cf6" /><stop offset="1" stop-color="#4338ca" /></linearGradient>
+				<linearGradient id="f2" x1="26" y1="48" x2="64.7" y2="113" gradientUnits="userSpaceOnUse"><stop stop-color="#8b5cf6" /><stop offset="1" stop-color="#4338ca" /></linearGradient>
+				<linearGradient id="f3" x1="30" y1="71" x2="56.9" y2="123.1" gradientUnits="userSpaceOnUse"><stop stop-color="#8b5cf6" /><stop offset="1" stop-color="#4338ca" /></linearGradient>
+				<g id="wing" stroke="none">
+					<path d="M22 78 C40 46 66 28 104 24 C96 46 78 62 52 70 Z" fill="url(#f1)" />
+					<path d="M26 92 C44 66 68 52 100 48 C92 66 74 79 50 85 Z" fill="url(#f2)" opacity=".72" />
+					<path d="M30 104 C46 84 66 74 94 71 C87 85 71 95 50 99 Z" fill="url(#f3)" opacity=".44" />
+				</g>
+			</defs>
+			<path d="M76 92H410C480 92 460 198 520 198" /><path d="M76 220H520" /><path d="M76 348H410C480 348 460 242 520 242" />
+		</svg>
+		<img class="app" style="top: 54px" src="../../adapters/obsidian/icon.svg" alt="" />
+		<img class="app" style="top: 182px" src="../../adapters/github/icon.svg" alt="" />
+		<img class="app" style="top: 310px" src="../../adapters/coding-sessions/icon.svg" alt="" />
+		<div class="line" style="top: 73px">{"<i>upsert</i>": "note", "external_id": …}</div>
+		<div class="line" style="top: 201px">{"<i>upsert</i>": "item", "external_id": …}</div>
+		<div class="line" style="top: 329px">{"<i>upsert</i>": "session", "external_id": …}</div>
+		<svg class="wing" viewBox="0 0 128 128"><rect x="1" y="1" width="126" height="126" rx="28" fill="#0f0a1f" stroke="#8b5cf6" stroke-opacity=".55" stroke-width="1.5" /><use href="#wing" /></svg>
+	</div>
+	<script>document.body.className = location.hash.slice(1);</script>
+</body>
+</html>
