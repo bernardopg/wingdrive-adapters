@@ -29,7 +29,7 @@ SKIP = (
 )
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 BLOCKING = {"critical", "major"}
-SECRET = re.compile(r"sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|github_pat_|-----BEGIN [A-Z ]*PRIVATE KEY|ACTIONS_RUNTIME_TOKEN")
+SECRET = re.compile(r"sk-ant-[A-Za-z0-9_-]{20}|gh[pousr]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]{20}")
 
 SCHEMA = {
     "type": "object",
@@ -208,7 +208,8 @@ def prepare(folder):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "prompt.txt").write_text("\n\n".join(parts))
     (folder / "schema.json").write_text(json.dumps(SCHEMA))
-    (folder / "diff.txt").write_text(diff)
+    # GitHub shows three lines of context and takes comments on no others.
+    (folder / "diff.txt").write_text(git_diff(base, sha, 3))
     (folder / "threads.json").write_text(json.dumps([t["id"] for t in threads]))
     output(empty=str(not diff.strip()).lower())
 
@@ -237,12 +238,11 @@ def clean(answer, lines, threads):
 
 
 def check(folder):
-    raw = (folder / "answer.json").read_text()
-    if SECRET.search(raw):
-        raise SystemExit("The answer looks like it holds a credential; nothing is published.")
-    result = json.loads(raw)
+    result = json.loads((folder / "answer.json").read_text())
     if isinstance(result, list):  # a verbose configuration prints every message; the result is the last one
         result = next((m for m in reversed(result) if m.get("type") == "result"), {})
+    if SECRET.search(json.dumps([result.get("structured_output"), result.get("result")])):
+        raise SystemExit("The answer looks like it holds a credential; nothing is published.")
     if result.get("is_error") or not isinstance(result.get("structured_output"), dict):
         raise SystemExit(f"The review failed: {str(result.get('result') or result.get('subtype'))[:300]}")
     review = clean(result["structured_output"], commentable((folder / "diff.txt").read_text()),
@@ -251,9 +251,15 @@ def check(folder):
     print(f"{len(review['findings'])} finding(s), {len(review['fixed'])} fixed")
 
 
+def split(findings, still_open):
+    """The findings that get a thread, and the ones that only the summary tells."""
+    serious = [f for f in findings if f["severity"] in BLOCKING][: max(0, MAX_THREADS - still_open)]
+    return serious, [f for f in findings if f not in serious]
+
+
 def summary(review, sha, still_open):
-    minor = [f for f in review["findings"] if f["severity"] not in BLOCKING]
-    serious = len(review["findings"]) - len(minor)
+    threads, notes = split(review["findings"], still_open)
+    serious = len(threads)
     if serious:
         verdict = f"**{serious} problem{'s' if serious > 1 else ''} to look at** in the threads below."
     elif still_open:
@@ -261,9 +267,9 @@ def summary(review, sha, still_open):
     else:
         verdict = "**No serious problems found.**"
     out = [MARK, "## Wingbot code review", "", verdict, "", review["summary"], ""]
-    if minor:
-        out += ["<details><summary>Minor notes</summary>", ""]
-        for f in minor:
+    if notes:
+        out += ["<details><summary>Other notes</summary>", ""]
+        for f in notes:
             out += [f"**{f['title']}** `{f['path']}:{f['line']}`", "", f["body"], ""]
         out += ["</details>", ""]
     out += [f"<sub>Reviewed {sha[:12]}. This review is automatic and can be wrong. Resolve a thread to dismiss it; "
@@ -282,8 +288,11 @@ def post(folder):
     threads = len(open_threads(number))
     comments = [
         {"path": f["path"], "line": f["line"], "side": "RIGHT", "body": f"{THREAD_MARK}\n**{f['title']}** ({f['severity']})\n\n{f['body']}"}
-        for f in review["findings"] if f["severity"] in BLOCKING
-    ][: max(0, MAX_THREADS - threads)]
+        for f in split(review["findings"], threads)[0]
+    ]
+    if comments:
+        gh("-X", "POST", f"repos/{REPO}/pulls/{number}/reviews",
+           payload={"commit_id": sha, "event": "COMMENT", "comments": comments})
     body = summary(review, sha, threads)
     existing = next(
         (c["id"] for page in json.loads(gh(f"repos/{REPO}/issues/{number}/comments?per_page=100", "--paginate", "--slurp"))
@@ -292,9 +301,6 @@ def post(folder):
         gh("-X", "PATCH", f"repos/{REPO}/issues/comments/{existing}", payload={"body": body})
     else:
         gh("-X", "POST", f"repos/{REPO}/issues/{number}/comments", payload={"body": body})
-    if comments:
-        gh("-X", "POST", f"repos/{REPO}/pulls/{number}/reviews",
-           payload={"commit_id": sha, "event": "COMMENT", "comments": comments})
     print(f"Posted {len(comments)} thread(s), resolved {len(review['fixed'])}")
 
 
