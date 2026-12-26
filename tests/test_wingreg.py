@@ -110,6 +110,7 @@ class RegistryTests(unittest.TestCase):
         text = wingreg.report(root, previous, self.tmp / "work")
         self.assertIn("<!-- wingbot-review -->", text)
         self.assertIn("Registry checks pass", text)
+        self.assertIn("\n\n---\n\n", text)  # without the blank line, Markdown turns the text above into a heading
         self.assertIn("1.0.0 → 1.1.0", text)
         self.assertIn("**`~/Mail`** (new)", text)
         self.assertIn("`~/Notes`,", text)
