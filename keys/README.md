@@ -39,7 +39,8 @@ To rotate it:
 1. In the [App's settings](https://github.com/settings/apps/wingdrive-wingbot), generate a new private key.
 2. Store it in both repositories:
    `gh secret set WINGBOT_PRIVATE_KEY --env wingbot --repo <repo> < new-key.pem`.
-3. Comment `/wingbot help` on a pull request here. An answer from Wingbot proves that the new key works.
+3. Comment `/wingbot review` on an open pull request in each repository. An answer from Wingbot proves
+   that this repository has the new key.
 4. Delete the old key in the App's settings, which stops it at once, and replace the backup.
 
 If the old key leaked, delete it first and rotate afterwards: Wingbot stays silent until step 2 is done.
