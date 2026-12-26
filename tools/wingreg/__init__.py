@@ -585,7 +585,7 @@ def render_report(
         files = sorted(str(p.relative_to(adapter.directory)) for p in adapter.directory.rglob("*")
                        if p.is_file() and "__pycache__" not in p.parts)
         out += ["", f"<details><summary>{len(files)} files</summary>", "", *[f"- `{f}`" for f in files], "", "</details>", ""]
-    out += ["---", "<sub>Wingbot updates this comment on every push. "
+    out += ["", "---", "", "<sub>Wingbot updates this comment on every push. "
             f"[What the checks mean]({REGISTRY_URL}/blob/main/CONTRIBUTING.md) · `/wingbot help`</sub>"]
     return "\n".join(out).rstrip() + "\n"
 

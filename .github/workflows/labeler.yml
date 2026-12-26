@@ -1,14 +1,16 @@
 # Labels pull requests by path, size and conventional commit type, greets people on their first issue
 # or pull request, and keeps the label definitions in step with .github/labels.yml.
 #
-# Pull request jobs run on pull_request_target from the base branch, so forks get labels too. That is
-# safe because no job checks out or runs the pull request's code: they read its paths, title and line
-# counts through the API, and text from people only reaches a script as an environment variable.
+# Pull requests are labelled when their Security run starts, from the default branch, so forks get
+# labels too without `pull_request_target`, which GitHub blocks on public repositories by default. No
+# job checks out or runs the pull request's code: they read its paths, title and line counts through
+# the API, and text from people only reaches a script as an environment variable.
 name: Labeler
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, metadata only
-    types: [opened, synchronize, reopened, edited]
+  workflow_run: # zizmor: ignore[dangerous-triggers] no checkout, metadata only
+    workflows: [Security]
+    types: [requested]
   issues:
     types: [opened]
   push:
@@ -20,13 +22,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: labeler-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}-${{ github.event.action }}
+  group: labeler-${{ github.event.workflow_run.head_sha || github.event.issue.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
   pull-request:
     name: Label the pull request
-    if: github.event_name == 'pull_request_target'
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -44,20 +48,34 @@ jobs:
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
+      # The event does not name the pull request of a fork, so look it up by its commit.
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          number=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.sha == \"$HEAD_SHA\") | .number" | head -n 1)
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
-        if: github.event.action != 'edited'
+        if: steps.pr.outputs.number != ''
         with:
+          pr-number: ${{ steps.pr.outputs.number }}
           repo-token: ${{ steps.app.outputs.token || github.token }}
           configuration-path: .github/labeler.yml
           sync-labels: false # keep labels added by hand
       - name: Size and type
+        if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          TITLE: ${{ github.event.pull_request.title }}
+          PR: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
+          TITLE=$(gh api "repos/$REPO/pulls/$PR" --jq .title)
           # Lockfiles and fixtures would make a small change look large.
           lines=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
             --jq '.[] | select(.filename | test("(^|/)Cargo\\.lock$|(^|/)fixtures/") | not) | .additions + .deletions' \
@@ -89,7 +107,8 @@ jobs:
 
   welcome:
     name: Greet a first contribution
-    if: github.event.action == 'opened' && github.event.sender.type != 'Bot'
+    needs: pull-request
+    if: ${{ !cancelled() && (github.event_name == 'issues' || needs.pull-request.outputs.number != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -109,22 +128,26 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login || github.event.issue.user.login }}
-          ASSOCIATION: ${{ github.event.pull_request.author_association || github.event.issue.author_association }}
+          NUMBER: ${{ needs.pull-request.outputs.number || github.event.issue.number }}
           KIND: ${{ github.event_name == 'issues' && 'issue' || 'pull request' }}
         run: |
           set -euo pipefail
+          IFS=$'\t' read -r AUTHOR TYPE ASSOCIATION < <(gh api "repos/$REPO/issues/$NUMBER" \
+            --jq '[.user.login, .user.type, .author_association] | @tsv')
+          if [ "$TYPE" = Bot ]; then exit 0; fi
           case "$ASSOCIATION" in OWNER|MEMBER|COLLABORATOR|CONTRIBUTOR) echo "Not a first contribution"; exit 0 ;; esac
           earlier=$(gh api "repos/$REPO/issues?state=all&creator=$AUTHOR&per_page=5" \
             --jq "[.[] | select(.number != $NUMBER)] | length")
           if [ "$earlier" -gt 0 ]; then echo "Greeted before"; exit 0; fi
+          # Later pushes to the same pull request start this job again.
+          if gh api --paginate "repos/$REPO/issues/$NUMBER/comments" --jq '.[] | select(.user.type == "Bot") | .body' \
+            | grep -c '<!-- wingbot-welcome -->' > /dev/null; then echo "Greeted before"; exit 0; fi
           if [ "$KIND" = issue ]; then
             body="Hi @$AUTHOR, I am Wingbot. Thank you for your first issue here. A maintainer reads every one and answers on this page. Questions and ideas are also welcome in [Discussions](https://github.com/$REPO/discussions) and on [Discord](https://discord.gg/n8uwvrYMCh)."
           else
             body="Hi @$AUTHOR, I am Wingbot. Thank you for your first pull request here. I check each push and keep one comment up to date with the result. When my checks pass, a maintainer reads the code. To get the same result on your computer, run \`wing adapter validate\`. [CONTRIBUTING.md](https://github.com/$REPO/blob/main/CONTRIBUTING.md) explains each check."
           fi
-          gh api -X POST "repos/$REPO/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          gh api -X POST "repos/$REPO/issues/$NUMBER/comments" -f body="<!-- wingbot-welcome -->"$'\n'"$body" > /dev/null
 
   sync:
     name: Sync label definitions
