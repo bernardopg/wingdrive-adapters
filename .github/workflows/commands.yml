@@ -4,8 +4,9 @@
 #
 #   /wingbot help             list the commands
 #   /wingbot recheck          run Validate again for the pull request's current commit
-#   /wingbot publish          approve and merge, then start Publish (which still waits for the
-#                             registry-publish environment's approval)
+#   /wingbot review           review the code (wingbot-review.yml)
+#   /wingbot publish          approve and merge; the push to main starts Publish, which still waits
+#                             for the registry-publish environment's approval
 #   /wingbot reject <reason>  close the pull request with the reason
 name: Wingbot commands
 
@@ -14,10 +15,9 @@ on: # zizmor: ignore[dangerous-triggers] never checks out the pull request; the 
     types: [created]
 
 permissions:
-  actions: write
-  contents: write
-  issues: write
-  pull-requests: write
+  actions: write # /wingbot recheck
+  contents: read
+  pull-requests: read
 
 concurrency:
   group: wingbot-${{ github.event.issue.number }}
@@ -29,19 +29,22 @@ jobs:
     if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/wingbot')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment:
+      name: wingbot
+      deployment: false # a comment is not a deployment
     steps:
       - name: Wingbot token
         id: app
-        if: vars.WINGBOT_APP_ID != ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.WINGBOT_APP_ID }}
           private-key: ${{ secrets.WINGBOT_PRIVATE_KEY }}
+          permission-contents: write # /wingbot publish merges
           permission-issues: write
           permission-pull-requests: write
       - name: Run the command
         env:
-          BOT_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          BOT_TOKEN: ${{ steps.app.outputs.token }}
           REPO_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.issue.number }}
@@ -65,6 +68,7 @@ jobs:
               '| Command | Who | Effect |' '|---|---|---|' \
               '| `/wingbot help` | Anyone | Shows this list |' \
               '| `/wingbot recheck` | Maintainers | Runs the checks again for the current commit |' \
+              '| `/wingbot review` | Maintainers | Reviews the code of the pull request |' \
               '| `/wingbot publish` | Maintainers | Merges the pull request and starts the signed publish |' \
               '| `/wingbot reject <reason>` | Maintainers | Closes the pull request with the reason |' '' \
               'To run the same checks on your computer: `wing adapter validate`.')"
@@ -86,24 +90,28 @@ jobs:
                 exit 0
               fi
               say "Running the checks again for \`${sha:0:12}\`." ;;
+            review) ;; # wingbot-review.yml answers
             publish)
               state=$(GH_TOKEN="$REPO_TOKEN" gh pr view "$PR" -R "$REPO" --json mergeStateStatus -q .mergeStateStatus)
               if [ "$state" != "CLEAN" ] && [ "$state" != "HAS_HOOKS" ]; then
                 say "Not publishing: the pull request is \`$state\`. Every check must pass first."
                 exit 0
               fi
+              # The push workflows run for a merge by the App, so Publish starts on its own. The App may
+              # not change workflow files on purpose.
+              if ! GH_TOKEN="$BOT_TOKEN" gh pr merge "$PR" -R "$REPO" --squash; then
+                say "I could not merge this pull request. When it changes \`.github/workflows\`, a maintainer merges it with the button: I may not write workflows."
+                exit 0
+              fi
               GH_TOKEN="$BOT_TOKEN" gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=approved" > /dev/null
-              GH_TOKEN="$REPO_TOKEN" gh pr merge "$PR" -R "$REPO" --squash
               unlabel ready-for-review
-              # A merge made with GITHUB_TOKEN does not start push workflows, so start Publish here.
-              GH_TOKEN="$REPO_TOKEN" gh workflow run publish.yml -R "$REPO" --ref main
-              say "Merged by @$AUTHOR. Publish started; it waits for the \`registry-publish\` approval before signing the index." ;;
+              say "Merged by @$AUTHOR. When it changes the registry, Publish starts now and waits for the \`registry-publish\` approval before it signs the index." ;;
             reject)
               if [ -z "$reason" ]; then say "Usage: \`/wingbot reject <reason>\`"; exit 0; fi
               GH_TOKEN="$BOT_TOKEN" gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=needs-changes" > /dev/null
               unlabel ready-for-review
               say "Closed by @$AUTHOR: $reason"
-              GH_TOKEN="$REPO_TOKEN" gh pr close "$PR" -R "$REPO" ;;
+              GH_TOKEN="$BOT_TOKEN" gh pr close "$PR" -R "$REPO" ;;
             *)
               say "Unknown command \`$command\`. \`/wingbot help\` lists what I can do." ;;
           esac

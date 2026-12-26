@@ -34,7 +34,7 @@ step "Immutable releases"
 gh api -X PUT "repos/$repo/immutable-releases"
 
 # registry-publish holds the signing key and waits for the owner on every run. discord only holds the
-# webhook. Both accept main alone.
+# webhook. wingbot holds the App's key and the code reviewer's token. All accept main alone.
 environment() { # <name> <reviewers>
 	step "Environment $1"
 	gh api -X PUT "repos/$repo/environments/$1" --input - > /dev/null <<JSON
@@ -46,6 +46,7 @@ JSON
 }
 environment registry-publish "[{\"type\":\"User\",\"id\":$owner_id}]"
 environment discord "[]"
+environment wingbot "[]"
 
 for file in .github/rulesets/*.json; do
 	name=$(jq -r .name "$file")

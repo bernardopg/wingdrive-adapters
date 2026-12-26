@@ -1,6 +1,9 @@
 # Builds the archives and the index from main, signs the index with the active registry key and
 # publishes them as a release. The signing key lives only in the `registry-publish` environment,
 # which needs the maintainer's approval for every run and only accepts the main branch.
+#
+# The two keys never meet: the job that signs cannot write to the repository, and the job that
+# releases holds Wingbot's key and first verifies the signature with the public key.
 name: Publish
 
 on:
@@ -23,12 +26,10 @@ concurrency:
 
 jobs:
   publish:
-    name: Build, sign and release the index
+    name: Build and sign the index
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: registry-publish
-    permissions:
-      contents: write
     outputs:
       sequence: ${{ steps.seq.outputs.sequence }}
       previous: ${{ steps.previous.outputs.tag }}
@@ -70,10 +71,48 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-index
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release the index
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: wingbot
+      deployment: false # `publish` is the deployment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: keys
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-index
+          path: dist
+      - name: Verify the signature
+        env:
+          SEQUENCE: ${{ needs.publish.outputs.sequence }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          minisign -V -p keys/active.pub -m dist/index.json
+          test "$(jq .sequence dist/index.json)" = "$SEQUENCE"
+      - name: Wingbot token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.WINGBOT_APP_ID }}
+          private-key: ${{ secrets.WINGBOT_PRIVATE_KEY }}
+          permission-contents: write
       - name: Release
         env:
-          GH_TOKEN: ${{ github.token }}
-          SEQUENCE: ${{ steps.seq.outputs.sequence }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SEQUENCE: ${{ needs.publish.outputs.sequence }}
         run: |
           count=$(jq '.adapters | length' dist/index.json)
           gh release create "index-$SEQUENCE" dist/* \
@@ -81,11 +120,34 @@ jobs:
             --title "Index $SEQUENCE" \
             --notes "Signed adapter index $SEQUENCE with $count adapter(s). Verify with \`minisign -V -p keys/active.pub -m index.json\`."
 
+  # wingdrive.org builds its adapter pages from the published index.
+  website:
+    name: Refresh wingdrive.org
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: wingbot
+      deployment: false # the website's own workflow deploys
+    steps:
+      - name: Wingbot token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.WINGBOT_APP_ID }}
+          private-key: ${{ secrets.WINGBOT_PRIVATE_KEY }}
+          repositories: wingdrive
+          permission-contents: write
+      - name: Start the website build
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY_OWNER/wingdrive/dispatches" -f event_type=adapters-published
+
   # Apart from the signing job, so Discord being down neither fails a publish nor needs a new one:
   # rerun this job alone. The webhook lives in the `discord` environment, which only accepts main.
   announce:
     name: Announce on Discord
-    needs: publish
+    needs: [publish, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: discord

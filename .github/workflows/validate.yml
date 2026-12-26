@@ -23,7 +23,7 @@ jobs:
     env:
       # The WingDrive commit whose contract harness (`wing-adapter-test`, crate wing-archive) runs
       # every adapter's fixtures. Raise it when the harness or the adapter contract changes.
-      WINGDRIVE_HARNESS_REF: 9b9ee08137389b9a48b11f70247cdd40ce76a668
+      WINGDRIVE_HARNESS_REF: 4cf3c06d658afe47d473adb4cf7a01d47f060b44
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
